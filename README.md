@@ -1,27 +1,32 @@
-# Previsão de Inadimplência — Case Datarisk
+# Previsão de inadimplência por cobrança
 
 Projeto de portfólio baseado no [case público de Ciência de Dados Júnior da Datarisk](https://github.com/datarisk-io/datarisk-case-ds-junior). Estima a probabilidade de uma **cobrança** ser paga com pelo menos cinco dias de atraso.
 
-O foco desta versão é a validade do experimento: histórico disponível no momento correto, regras consistentes entre treino e aplicação e métricas com população e limitações explícitas.
+O modelo usa apenas o histórico disponível na data de corte. A mesma regra de cálculo vale para treino e aplicação.
 
 ## Resultados e evidências
 
-Os resultados atualizados estão em **[Resultados reproduzidos](reports/metrics.md)**.
-A fonte única é [metrics.json](reports/metrics.json), com seleção, auditoria, safras, segmentos, confiabilidade por decil, intervalos por cliente, versões e hashes dos arquivos.
+O modelo `hgb_cfg2` teve o menor Brier na seleção. Na auditoria de março a junho de 2021, obteve AUC de **0,9311** e Brier de **0,0393** em **9.728 cobranças**.
 
-O [notebook executado](notebooks/data_quality_audit.ipynb) mostra os testes nas bases completas e executa a grade estendida. Os números da versão anterior (incluindo AUC 0,9403) foram substituídos: o protocolo, a população e a informação disponível mudaram. Não interpretar a diferença como efeito isolado do algoritmo.
+| Arquivo | O que consultar |
+| --- | --- |
+| [Relatório de métricas](reports/metrics.md) | Comparação dos modelos, avaliação por safra e segmento, calibração e incerteza |
+| [Resultados em JSON](reports/metrics.json) | Métricas completas, intervalos por cliente, versões e hashes das bases |
+| [Notebook de auditoria](notebooks/data_quality_audit.ipynb) | Verificações nas bases completas e execução da grade estendida |
+
+A versão anterior registrava AUC de 0,9403 sob outro protocolo, com população e dados disponíveis diferentes. A diferença entre os valores não estima o efeito isolado do modelo.
 
 ## Problema e alvo
 
 `INADIMPLENTE = 1` quando `DATA_PAGAMENTO - DATA_VENCIMENTO >= 5 dias`.
 
-A unidade é a cobrança, não o cliente. Um cliente pode ter várias cobranças; por isso, os intervalos reamostram clientes completos. Não se deduplicam cobranças apenas por cliente e safra.
+Cada linha corresponde a uma cobrança. Um cliente pode ter várias cobranças na mesma safra. Os intervalos reamostram clientes completos.
 
 As probabilidades podem subsidiar priorização de cobrança. Não foi demonstrado ganho financeiro, efeito causal de uma intervenção ou adequação para concessão automática de crédito.
 
 ## Protocolo temporal
 
-Hipótese operacional: prever na emissão da cobrança, usando atributos da cobrança naquele momento e um histórico comportamental mensal. Datas não têm hora; eventos no próprio dia do corte são tratados como ainda desconhecidos.
+A previsão ocorre na emissão, com os atributos da cobrança e o histórico comportamental mensal. Como as datas não incluem hora, o cálculo usa apenas eventos de datas anteriores ao corte.
 
 | Etapa | Janela | Regra |
 |---|---|---|
@@ -29,7 +34,7 @@ Hipótese operacional: prever na emissão da cobrança, usando atributos da cobr
 | Auditoria da configuração escolhida | março–junho/2021 | Novo ajuste antes de 01/03/2021; avaliar todas as 9.728 cobranças, sem filtro por pagamento |
 | Aplicação final | julho–novembro/2021 | Novo ajuste antes de 01/07/2021; preservar todas as 12.275 linhas e a ordem original |
 
-**Março–junho já foi analisado nas versões anteriores.** A separação atual evita selecionar hiperparâmetros nessa janela dentro desta execução, mas não transforma um período já examinado em teste prospectivo cego. Ainda é necessário um período novo para confirmação.
+A seleção de hiperparâmetros usou novembro a fevereiro. Março a junho já havia sido examinado em versões anteriores, de modo que a auditoria é retrospectiva. Um período novo é necessário para confirmar o resultado.
 
 ### O que pode ser conhecido no corte?
 
@@ -45,7 +50,7 @@ O treino utiliza apenas rótulos maduros no corte. A seleção também exige ró
 
 ### Cadastro e informação mensal
 
-O cadastro é tratado como estático e a informação mensal como disponível na emissão. **Isso é uma hipótese, não uma garantia verificada:** as bases não fornecem versões cadastrais ou horários de ingestão. O controle temporal implementado cobre eventos de cobrança/pagamento; não permite afirmar ausência de todo vazamento possível na fonte.
+O cadastro é tratado como estático e a informação mensal como disponível na emissão. A base não informa versões cadastrais nem horários de ingestão para verificar essa hipótese. O controle temporal se aplica aos eventos de cobrança e pagamento.
 
 ## Qualidade e features
 
@@ -58,7 +63,7 @@ O cadastro é tratado como estático e a informação mensal como disponível na
 
 ### Datas suspeitas e população
 
-Há 71 cobranças de desenvolvimento com prazo negativo, prazo superior a 400 dias ou pagamento anterior à emissão registrada. São **anomalias sob uma regra conservadora**, não erros comprovados: antecipação, renegociação ou reemissão podem explicar parte delas.
+A regra de qualidade sinalizou 71 cobranças de desenvolvimento com prazo negativo, prazo superior a 400 dias ou pagamento anterior à emissão registrada. Antecipação, renegociação ou reemissão podem explicar parte dos casos.
 
 Por padrão, seus rótulos não entram no ajuste ou nos agregados de resultados. A existência da cobrança e seu valor continuam compondo o histórico quando observáveis. Nunca se filtra o CSV inteiro antes de construir os históricos.
 
@@ -70,7 +75,7 @@ Flags constantes no treino, como certos indicadores de ausência, não garantem 
 
 Grade padrão: regressão logística sem balanceamento e três configurações de `HistGradientBoostingClassifier`. Seleção pelo menor Brier, com AUC como desempate. Early stopping aleatório desativado.
 
-O modo `--extended` acrescenta pesos balanceados e calibração isotônica. O vencedor **pode mudar**; não se presume que calibrar ou balancear melhora ou piora o resultado.
+O modo `--extended` compara também pesos balanceados e calibração isotônica. A configuração vencedora depende da grade avaliada.
 
 Calibração usa os três meses completos anteriores ao corte de ajuste. O modelo-base e todo o pré-processamento são ajustados antes dessa janela e congelados com `FrozenEstimator`. Os rótulos de calibração devem estar maduros no corte externo. A mesma rotina é usada na seleção, auditoria e aplicação final; não há divisão temporal por posição de linhas.
 
@@ -106,7 +111,7 @@ Para executar o notebook ou reconstruí-lo, defina `DATARISK_DATA_DIR` no ambien
 
 Os testes cobrem fronteira do target, eventos no corte, maturação de rótulos, invariância a pagamentos futuros, paridade treino/aplicação, nulos históricos, cadastro desconhecido, preservação da ordem, população de avaliação e isolamento da calibração.
 
-Limitações que código sozinho não resolve:
+Limitações da avaliação:
 
 - disponibilidade histórica real de cadastro e informação mensal;
 - confiabilidade e cobertura dos desfechos fornecidos pelo case;
@@ -114,7 +119,7 @@ Limitações que código sozinho não resolve:
 - grupos pequenos e mudanças de distribuição;
 - diferença entre um snapshot fixo e uma operação que atualiza o histórico mensalmente.
 
-Próximo passo científico: validar em um período novo, com datas de disponibilidade registradas e critérios de negócio definidos previamente.
+A próxima validação precisa de um período novo, datas de disponibilidade registradas e critérios de negócio definidos de antemão.
 
 ## Fonte e contexto
 

@@ -7,23 +7,20 @@ ROOT = Path(__file__).resolve().parents[1]
 md = nbf.v4.new_markdown_cell
 code = nbf.v4.new_code_cell
 notebook = nbf.v4.new_notebook(cells=[
-    md("""# Auditoria de qualidade e validação — Case Datarisk
+    md("""# Auditoria temporal de inadimplência
 
-## tl;dr
+## Períodos de seleção e auditoria
 
-Esta execução substitui as métricas do protocolo anterior. As tabelas abaixo são
-calculadas do código corrigido, não transcritas do README. O modelo é escolhido
-em novembro/2020–fevereiro/2021 e auditado em março–junho/2021, sem excluir
-cobranças da auditoria. O período de auditoria já foi examinado anteriormente:
-não é um teste prospectivo cego.
+A seleção usa novembro de 2020 a fevereiro de 2021. A auditoria cobre todas as
+cobranças de março a junho de 2021, período já examinado em versões anteriores.
 
-## Context & Methods
+## Método
 
 Unidade: cobrança; incerteza reamostrada por cliente. Seleção pelo Brier.
 Calibração opcional: três meses completos anteriores ao corte, com pipeline
 congelado e somente rótulos maduros. Early stopping aleatório desativado.
 
-### Key Assumptions
+### Premissas
 
 - Previsão na emissão; histórico até o início da safra, limitado ao início do bloco.
 - Datas sem hora: só eventos estritamente anteriores ao corte são conhecidos.
@@ -53,7 +50,7 @@ DATA_DIR = Path(os.environ.get('DATARISK_DATA_DIR', ROOT))
 EXTENDED = True
 cadastral, info, raw, test_raw = s.load_data(DATA_DIR)
 """),
-    md("## Data\n\nGrão, nulos e fontes antes de filtrar qualquer população."),
+    md("## Bases de entrada\n\nVerificação de chaves, valores ausentes e unidade de análise antes dos filtros."),
     code("""profile = pd.DataFrame([
     {'base': name, 'linhas': len(frame), 'clientes': frame.ID_CLIENTE.nunique(),
      'celulas_nulas': int(frame.isna().sum().sum())}
@@ -83,7 +80,7 @@ display(pd.Series({'treino_maduro': len(train), 'auditoria_sem_exclusoes': len(a
                    'cadastro_ausente_teste': int(test_features.CADASTRO_AUSENTE.sum()),
                    'invariancia_futura': 'aprovada'}))
 """),
-    md("## Results\n\nGrade completa, avaliação separada, sensibilidade e submissão local."),
+    md("## Resultados\n\nA grade estendida inclui modelos balanceados e calibração isotônica. A auditoria e o teste de sensibilidade usam a mesma população."),
     code("""report, submission = s.run_experiment(cadastral, info, raw, test_raw, extended=EXTENDED)
 s.save_report(report, DATA_DIR, ROOT / 'reports')
 submission.to_csv(ROOT / 'submissao_case.csv', sep=';', index=False)
@@ -100,7 +97,7 @@ display(pd.DataFrame(report['reliability']))
 display(pd.Series(report['bootstrap'], name='bootstrap_por_cliente'))
 display(pd.DataFrame([report['sensitivity_same_audit_population']]))
 """),
-    md("## Takeaways\n\nAs conclusões abaixo são geradas dos resultados executados."),
+    md("## Síntese da auditoria"),
     code("""from IPython.display import Markdown
 a = report['audit']
 display(Markdown(f\"Modelo selecionado: **{report['selected']}**. Auditoria com **{a['n']} cobranças**: \"
