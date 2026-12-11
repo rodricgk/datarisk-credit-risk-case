@@ -617,11 +617,15 @@ def select_best_model(results_df: pd.DataFrame) -> str:
 def validate_submission(submission: pd.DataFrame, expected_rows: int) -> None:
     """Confere em tempo de execucao os requisitos do enunciado para submissao_case.csv."""
     expected_cols = ["ID_CLIENTE", "SAFRA_REF", "PROBABILIDADE_INADIMPLENCIA"]
-    assert list(submission.columns) == expected_cols, f"Colunas inesperadas: {list(submission.columns)}"
-    assert len(submission) == expected_rows, f"Esperava {expected_rows:,} linhas, gerou {len(submission):,}"
-    assert submission.isna().sum().sum() == 0, "Existem valores nulos na submissao"
+    if list(submission.columns) != expected_cols:
+        raise ValueError(f"Colunas inesperadas: {list(submission.columns)}")
+    if len(submission) != expected_rows:
+        raise ValueError(f"Esperava {expected_rows:,} linhas, gerou {len(submission):,}")
+    if submission.isna().any().any():
+        raise ValueError("Existem valores nulos na submissao")
     p = submission["PROBABILIDADE_INADIMPLENCIA"]
-    assert p.between(0, 1).all(), f"Probabilidades fora de [0, 1]: min={p.min()}, max={p.max()}"
+    if not pd.api.types.is_numeric_dtype(p) or not p.between(0, 1).all():
+        raise ValueError("Probabilidades devem ser numericas e estar entre 0 e 1")
     print(f"\nValidacao da submissao: OK ({len(submission):,} linhas, colunas corretas, sem nulos, probabilidades em [0, 1])")
 
 

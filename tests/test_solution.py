@@ -42,6 +42,17 @@ class TargetAndMetricTests(unittest.TestCase):
         self.assertEqual(result.iloc[0]["DATA_PAGAMENTO"], pd.Timestamp("2021-01-21"))
 
 
+class SubmissionTests(unittest.TestCase):
+    def test_rejects_invalid_probability(self):
+        frame = pd.DataFrame({
+            "ID_CLIENTE": [1],
+            "SAFRA_REF": ["2021-01"],
+            "PROBABILIDADE_INADIMPLENCIA": [1.1],
+        })
+        with self.assertRaisesRegex(ValueError, "Probabilidades"):
+            solution.validate_submission(frame, 1)
+
+
 class TemporalSplitTests(unittest.TestCase):
     def test_future_month_never_enters_training(self):
         frame = pd.DataFrame({"SAFRA_REF": ["2021-01", "2021-03", "2021-07"]})
