@@ -677,17 +677,26 @@ def client_bootstrap(frame, scores, repeats=300, seed=RANDOM_STATE):
     """IC condicional ao modelo fixo; nao inclui selecao ou mudancas de regime."""
     rng = np.random.default_rng(seed)
     groups = list(frame.groupby("ID_CLIENTE", sort=True).indices.values())
-    values = []
+    scores = np.asarray(scores, dtype=float)
+    if scores.shape != (len(frame),) or not np.isfinite(scores).all() or ((scores < 0) | (scores > 1)).any():
+        raise ValueError("Esperada uma probabilidade valida por linha")
+    if frame.ID_CLIENTE.isna().any() or set(frame.INADIMPLENTE) != {0, 1}:
+        raise ValueError("Bootstrap requer clientes identificados e as duas classes binarias")
+    # O Brier continua definido quando a reamostragem traz uma unica classe.
+    errors = (scores - frame.INADIMPLENTE.to_numpy(dtype=float)) ** 2
+    aucs, briers = [], []
     for _ in range(repeats):
         indices = np.concatenate([groups[k] for k in rng.integers(len(groups), size=len(groups))])
         y, p = frame.INADIMPLENTE.iloc[indices], scores[indices]
+        briers.append(float(errors[indices].mean()))
         if y.nunique() == 2:
-            values.append([roc_auc_score(y, p), brier_score_loss(y, p)])
-    if not values:
+            aucs.append(roc_auc_score(y, p))
+    if not aucs:
         raise ValueError("Bootstrap sem amostras com duas classes")
-    quantiles = np.quantile(values, [.025, .975], axis=0)
-    return {"repeats_requested": repeats, "repeats_valid": len(values), "seed": seed,
-            "auc_95": quantiles[:, 0].tolist(), "brier_95": quantiles[:, 1].tolist()}
+    return {"repeats_requested": repeats, "repeats_valid": len(aucs), "seed": seed,
+            "auc_repeats_valid": len(aucs), "brier_repeats_valid": len(briers),
+            "auc_95": np.quantile(aucs, [.025, .975]).tolist(),
+            "brier_95": np.quantile(briers, [.025, .975]).tolist()}
 
 
 def run_experiment(cadastral, info, raw, test_raw, extended=False):
